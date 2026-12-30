@@ -42,7 +42,7 @@ figure button{padding:2px 10px;margin:4px 0 0}
 <p>Kone odhun crop badla</p>
 <canvas id="ec"></canvas>
 <label>Ujed<input id="br" type="range" min="0" max="60" value="0"></label>
-<button id="auto">Auto crop</button><button id="mode">Saaf rang</button><button id="full">Purna photo</button><button id="rot">Phirva</button><button id="ok">Save kara</button><button id="no">Radd kara</button><button id="del">Page kadha</button>
+<button id="auto">Auto crop</button><button id="mode">Saaf rang</button><button id="full">Purna photo</button><button id="rot">Phirva</button><button id="fix">Ha crop pudhchya saglya pages la</button><button id="unfix">Parat auto crop</button><button id="ok">Save kara</button><button id="no">Radd kara</button><button id="del">Page kadha</button>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
@@ -100,7 +100,7 @@ const c=warp(src,p.box),x=c.getContext('2d');
 if(p.mode<2)clean(c,p.mode===1);
 if(p.br>0){x.globalCompositeOperation='screen';const k=Math.round(p.br*2);x.fillStyle=`rgb(${k},${k},${k})`;x.fillRect(0,0,c.width,c.height)}
 p.src=c.toDataURL('image/jpeg',.85);p.w=c.width;p.h=c.height}
-let cur,draft,img,grab;
+let cur,draft,img,grab,fixed=null;
 const NAMES=['Saaf rang','Black & white','Mool rang'];
 const ec=$('ec');
 function draw(){const x=ec.getContext('2d'),W=ec.width,H=ec.height;
@@ -121,11 +121,13 @@ const r=draft.box.map(([x,y])=>[1-y,x]);draft.box=[r[3],r[0],r[1],r[2]];draft.or
 const close=()=>{$('ed').hidden=true;ec.style.filter='';render()};
 $('ok').onclick=()=>{make(draft,img);pages[cur]=draft;close()};
 $('no').onclick=close;
+$('fix').onclick=()=>{fixed=draft.box.map(q=>[...q]);$('ok').onclick();say('Crop fix zala. “Scan suru kara” daba')};
+$('unfix').onclick=()=>{fixed=null;draft.box=detect(img);draw()};
 $('del').onclick=()=>{pages.splice(cur,1);last=null;close()};
 function capture(g){
 if(!v.videoWidth)return;
 const c=canvas(v.videoWidth,v.videoHeight);c.getContext('2d').drawImage(v,0,0);
-const p={orig:c.toDataURL('image/jpeg',.92),box:detect(c),br:0,mode:0};make(p,c);pages.push(p);last=g||gray();armed=false;
+const p={orig:c.toDataURL('image/jpeg',.92),box:fixed?fixed.map(q=>[...q]):detect(c),br:0,mode:0};make(p,c);pages.push(p);last=g||gray();armed=false;
 beep();$('view').classList.add('shot');setTimeout(()=>$('view').classList.remove('shot'),350);
 say('🟢 Page '+pages.length+' scan zala ✓ Pudhcha page palta');render()}
 function tick(){
