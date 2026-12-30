@@ -22,6 +22,9 @@ input{width:100%;accent-color:var(--acc)}
 figure{margin:0;background:var(--card);padding:4px;text-align:center}
 figure img{width:100%;display:block}
 figure button{padding:2px 10px;margin:4px 0 0}
+#ed{position:fixed;inset:0;background:var(--bg);overflow:auto;padding:calc(12px + env(safe-area-inset-top,0px)) 12px 12px;z-index:5;text-align:center}
+#ed[hidden]{display:none}
+#ec{max-width:100%;max-height:60vh;touch-action:none}
 </style>
 <main>
 <h1>Auto Page Scanner</h1>
@@ -35,6 +38,12 @@ figure button{padding:2px 10px;margin:4px 0 0}
 <p id="count">0 pages</p>
 <div id="pages"></div>
 </main>
+<div id="ed" hidden>
+<p>Kone odhun crop badla</p>
+<canvas id="ec"></canvas>
+<label>Ujed<input id="br" type="range" min="0" max="60" value="0"></label>
+<button id="auto">Auto crop</button><button id="full">Purna photo</button><button id="rot">Phirva</button><button id="ok">Save kara</button><button id="no">Radd kara</button><button id="del">Page kadha</button>
+</div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script>
 const $=id=>document.getElementById(id);
@@ -46,10 +55,50 @@ const say=t=>$('st').textContent=t;
 function gray(){sx.drawImage(v,0,0,80,60);const d=sx.getImageData(0,0,80,60).data,g=new Uint8Array(4800);for(let i=0;i<4800;i++)g[i]=(d[i*4]*3+d[i*4+1]*6+d[i*4+2])/10;return g}
 function diff(a,b){let n=0;for(let i=0;i<a.length;i++)if(Math.abs(a[i]-b[i])>25)n++;return n/a.length}
 function beep(){try{const o=ac.createOscillator(),g=ac.createGain();g.gain.value=.15;o.frequency.value=900;o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+.09)}catch(e){}navigator.vibrate&&navigator.vibrate(60)}
+function canvas(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;return c}
+// Ujed aslela sarvat motha bhag = page
+function detect(src){
+const W=240,H=Math.round(W*src.height/src.width),x=canvas(W,H).getContext('2d');x.drawImage(src,0,0,W,H);
+const d=x.getImageData(0,0,W,H).data,N=W*H,g=new Uint8Array(N),hist=new Array(256).fill(0);let sum=0;
+for(let i=0;i<N;i++){g[i]=(d[i*4]*3+d[i*4+1]*6+d[i*4+2])/10;hist[g[i]]++;sum+=g[i]}
+let n=0,s=0,best=0,th=128;
+for(let t=0;t<256;t++){n+=hist[t];s+=t*hist[t];if(!n||n===N)continue;const q=n*(N-n)*(s/n-(sum-s)/(N-n))**2;if(q>best){best=q;th=t}}
+const seen=new Uint8Array(N);let top=0,box=[0,0,1,1];
+for(let i=0;i<N;i++){if(seen[i]||g[i]<=th)continue;
+const st=[i];seen[i]=1;let c=0,a=W,b=H,e=0,f=0;
+while(st.length){const k=st.pop(),px=k%W,py=k/W|0;c++;a=Math.min(a,px);e=Math.max(e,px);b=Math.min(b,py);f=Math.max(f,py);
+for(const j of [px>0?k-1:-1,px<W-1?k+1:-1,k-W,k+W])if(j>=0&&j<N&&!seen[j]&&g[j]>th){seen[j]=1;st.push(j)}}
+if(c>top){top=c;box=[a/W,b/H,(e+1)/W,(f+1)/H]}}
+return top>N*.15?box:[0,0,1,1]}
+function make(p,src){
+const [a,b,e,f]=p.box,w=Math.round((e-a)*src.width),h=Math.round((f-b)*src.height),c=canvas(w,h),x=c.getContext('2d');
+x.drawImage(src,a*src.width,b*src.height,w,h,0,0,w,h);
+if(p.br>0){x.globalCompositeOperation='screen';const k=Math.round(p.br*2);x.fillStyle=`rgb(${k},${k},${k})`;x.fillRect(0,0,w,h)}
+p.src=c.toDataURL('image/jpeg',.85);p.w=w;p.h=h}
+let cur,draft,img,grab;
+const ec=$('ec');
+function draw(){const x=ec.getContext('2d'),W=ec.width,H=ec.height,[a,b,e,f]=draft.box;
+x.drawImage(img,0,0,W,H);x.strokeStyle=x.fillStyle='#00c2a8';x.lineWidth=W/150;x.strokeRect(a*W,b*H,(e-a)*W,(f-b)*H);
+for(const px of [a,e])for(const py of [b,f]){x.beginPath();x.arc(px*W,py*H,W/40,0,7);x.fill()}}
+function load(url){img=new Image();img.onload=()=>{ec.width=img.width;ec.height=img.height;draw()};img.src=url}
+function edit(i){stop();say('Edit nantar “Scan suru kara” daba');cur=i;draft={...pages[i],box:[...pages[i].box]};$('br').value=draft.br;load(draft.orig);$('ed').hidden=false}
+const at=ev=>{const r=ec.getBoundingClientRect();return[Math.min(1,Math.max(0,(ev.clientX-r.left)/r.width)),Math.min(1,Math.max(0,(ev.clientY-r.top)/r.height))]};
+ec.onpointerdown=ev=>{const [x,y]=at(ev),[a,b,e,f]=draft.box;grab=[Math.abs(x-a)<Math.abs(x-e)?0:2,Math.abs(y-b)<Math.abs(y-f)?1:3];ec.setPointerCapture(ev.pointerId)};
+ec.onpointermove=ev=>{if(!grab)return;const q=at(ev);grab.forEach((k,n)=>draft.box[k]=k<2?Math.min(q[n],draft.box[k+2]-.05):Math.max(q[n],draft.box[k-2]+.05));draw()};
+ec.onpointerup=ec.onpointercancel=()=>grab=null;
+$('br').oninput=e=>{draft.br=+e.target.value;ec.style.filter=`brightness(${1+draft.br/100})`};
+$('auto').onclick=()=>{draft.box=detect(img);draw()};
+$('full').onclick=()=>{draft.box=[0,0,1,1];draw()};
+$('rot').onclick=()=>{const c=canvas(img.height,img.width),x=c.getContext('2d');x.translate(c.width,0);x.rotate(Math.PI/2);x.drawImage(img,0,0);
+const [a,b,e,f]=draft.box;draft.box=[1-f,a,1-b,e];draft.orig=c.toDataURL('image/jpeg',.92);load(draft.orig)};
+const close=()=>{$('ed').hidden=true;ec.style.filter='';render()};
+$('ok').onclick=()=>{make(draft,img);pages[cur]=draft;close()};
+$('no').onclick=close;
+$('del').onclick=()=>{pages.splice(cur,1);last=null;close()};
 function capture(g){
 if(!v.videoWidth)return;
-const c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;c.getContext('2d').drawImage(v,0,0);
-pages.push({src:c.toDataURL('image/jpeg',.85),w:c.width,h:c.height});last=g||gray();armed=false;
+const c=canvas(v.videoWidth,v.videoHeight);c.getContext('2d').drawImage(v,0,0);
+const p={orig:c.toDataURL('image/jpeg',.92),box:detect(c),br:0};make(p,c);pages.push(p);last=g||gray();armed=false;
 beep();$('view').classList.add('shot');setTimeout(()=>$('view').classList.remove('shot'),350);
 say('🟢 Page '+pages.length+' scan zala ✓ Pudhcha page palta');render()}
 function tick(){
@@ -80,7 +129,7 @@ catch(e){stop();const why={NotAllowedError:'Permission block aahe, kinva ya app/
 $('snap').onclick=()=>capture();
 $('wait').oninput=e=>$('wv').textContent=e.target.value;
 function render(){
-$('pages').replaceChildren(...pages.map((p,i)=>{const f=document.createElement('figure'),im=new Image(),b=document.createElement('button');im.src=p.src;im.alt='Page '+(i+1);b.textContent=(i+1)+' kadha';b.onclick=()=>{pages.splice(i,1);last=null;render()};f.append(im,b);return f}));
+$('pages').replaceChildren(...pages.map((p,i)=>{const f=document.createElement('figure'),im=new Image(),b=document.createElement('button');im.src=p.src;im.alt='Page '+(i+1);b.textContent=(i+1)+' edit';b.onclick=()=>edit(i);im.onclick=b.onclick;f.append(im,b);return f}));
 $('count').textContent=pages.length+' pages';$('pdf').disabled=!pages.length}
 $('pdf').onclick=async()=>{
 try{let d;for(const p of pages){const o=p.w>p.h?'l':'p',f=[p.w,p.h];if(d)d.addPage(f,o);else d=new jspdf.jsPDF({unit:'px',format:f,orientation:o});d.addImage(p.src,'JPEG',0,0,p.w,p.h)}
