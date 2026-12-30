@@ -25,24 +25,19 @@ figure button{padding:2px 10px;margin:4px 0 0}
 #ed{position:fixed;inset:0;background:var(--bg);overflow:auto;padding:calc(12px + env(safe-area-inset-top,0px)) 12px 12px;z-index:5;text-align:center}
 #ed[hidden]{display:none}
 #ec{max-width:100%;max-height:60vh;touch-action:none}
+#top{position:sticky;top:env(safe-area-inset-top,0px);z-index:2;background:var(--bg);display:flex;gap:6px;padding:4px 0}#top button{flex:1;margin:0}#done[hidden],#view[hidden]{display:none}
 </style>
 <main>
-<h1>Auto Page Scanner v2</h1>
-<div id="view"><video id="v" playsinline muted></video></div>
+<div id="top"><button id="stop" disabled>Stop</button><button id="go">Scan suru kara</button><button id="fin" disabled>Finish</button></div>
 <div id="st" role="status">Phone stand var thevun “Scan suru kara” daba.</div>
-<progress id="bar" max="1" value="0" style="width:100%;accent-color:var(--acc)"></progress>
-<div id="info">Motion: –</div>
-<button id="go">Scan suru kara</button><button id="snap" disabled>Photo ghya ani edit kara</button><button id="pdf" disabled>PDF save kara</button>
-<label>Page sthir rahnyacha vel: <b id="wv">0.6</b> sec<input id="wait" type="range" min="0.3" max="1.5" step="0.1" value="0.6"></label>
-<label>Motion sensitivity<input id="sens" type="range" min="1" max="10" value="6"></label>
+<div id="view"><video id="v" playsinline muted></video></div>
+<div id="done" hidden><button id="share">Share (WhatsApp / Gmail)</button><button id="pdf">PDF save</button><p>Edit karayla page var tap kara.</p></div>
 <p id="count">0 pages</p>
 <div id="pages"></div>
 </main>
 <div id="ed" hidden>
-<p>Kone odhun crop badla</p>
+<div><button id="ok">Save</button><button id="no">Radd</button><button id="rot">Phirva</button><button id="auto">Auto crop</button><button id="del">Delete</button></div>
 <canvas id="ec"></canvas>
-<label>Ujed<input id="br" type="range" min="0" max="60" value="0"></label>
-<button id="auto">Auto crop</button><button id="mode">Saaf rang</button><button id="full">Purna photo</button><button id="rot">Phirva</button><button id="fix">Ha crop pudhchya saglya pages la</button><button id="unfix">Parat auto crop</button><button id="ok">Save kara</button><button id="no">Radd kara</button><button id="del">Page kadha</button>
 </div>
 <script async src="https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.10.0-release.1/dist/opencv.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -133,62 +128,59 @@ function draw(){const x=ec.getContext('2d'),W=ec.width,H=ec.height;
 x.drawImage(img,0,0,W,H);x.strokeStyle=x.fillStyle='#00c2a8';x.lineWidth=W/150;x.beginPath();draft.box.forEach(([a,b])=>x.lineTo(a*W,b*H));x.closePath();x.stroke();
 draft.box.forEach(([a,b])=>{x.beginPath();x.arc(a*W,b*H,W/35,0,7);x.fill()})}
 function load(url){img=new Image();img.onload=()=>{ec.width=img.width;ec.height=img.height;draw()};img.src=url}
-function edit(i){stop();say('Edit nantar “Scan suru kara” daba');cur=i;draft={...pages[i],box:pages[i].box.map(q=>[...q])};$('mode').textContent=NAMES[draft.mode];$('br').value=draft.br;load(draft.orig);$('ed').hidden=false}
+function edit(i){stop();cur=i;draft={...pages[i],box:pages[i].box.map(q=>[...q])};load(draft.orig);$('ed').hidden=false}
 const at=ev=>{const r=ec.getBoundingClientRect();return[Math.min(1,Math.max(0,(ev.clientX-r.left)/r.width)),Math.min(1,Math.max(0,(ev.clientY-r.top)/r.height))]};
 ec.onpointerdown=ev=>{const [x,y]=at(ev),d=draft.box.map(([a,b])=>Math.hypot(a-x,b-y));grab=d.indexOf(Math.min(...d));ec.setPointerCapture(ev.pointerId)};
 ec.onpointermove=ev=>{if(grab===null||grab===undefined)return;draft.box[grab]=at(ev);draw()};
 ec.onpointerup=ec.onpointercancel=()=>grab=null;
-$('br').oninput=e=>{draft.br=+e.target.value;ec.style.filter=`brightness(${1+draft.br/100})`};
 $('auto').onclick=()=>{draft.box=detect(img);draw()};
-$('full').onclick=()=>{draft.box=full();draw()};
-$('mode').onclick=()=>{draft.mode=(draft.mode+1)%3;$('mode').textContent=NAMES[draft.mode]};
 $('rot').onclick=()=>{const c=canvas(img.height,img.width),x=c.getContext('2d');x.translate(c.width,0);x.rotate(Math.PI/2);x.drawImage(img,0,0);
 const r=draft.box.map(([x,y])=>[1-y,x]);draft.box=[r[3],r[0],r[1],r[2]];draft.orig=c.toDataURL('image/jpeg',.92);load(draft.orig)};
-const close=()=>{$('ed').hidden=true;ec.style.filter='';render()};
-$('ok').onclick=()=>{make(draft,img);pages[cur]=draft;close()};
+const close=()=>{$('ed').hidden=true;render()};
+$('ok').onclick=()=>{try{make(draft,img);pages[cur]=draft;close();say('Page '+(cur+1)+' save zala ✓')}catch(e){close();say('🔴 Save error: '+e.message)}};
 $('no').onclick=close;
-$('fix').onclick=()=>{fixed=draft.box.map(q=>[...q]);$('ok').onclick();say('Crop fix zala. “Scan suru kara” daba')};
-$('unfix').onclick=()=>{fixed=null;draft.box=detect(img);draw()};
 $('del').onclick=()=>{pages.splice(cur,1);last=null;close()};
 function capture(g){
 if(!v.videoWidth)return;
 const c=canvas(v.videoWidth,v.videoHeight);c.getContext('2d').drawImage(v,0,0);
-const p={orig:c.toDataURL('image/jpeg',.92),box:fixed?fixed.map(q=>[...q]):detect(c),br:0,mode:0};make(p,c);pages.push(p);last=g||gray();armed=false;
+const p={orig:c.toDataURL('image/jpeg',.92),box:detect(c),br:0,mode:0};make(p,c);pages.push(p);last=g||gray();armed=false;
 beep();$('view').classList.add('shot');setTimeout(()=>$('view').classList.remove('shot'),350);
 say('🟢 Page '+pages.length+' scan zala ✓ Pudhcha page palta');render()}
 function tick(){
 if(v.readyState<2){say('Camera load hot aahe…');return}
 const g=gray();if(!prev){prev=g;return}
 const m=diff(g,prev);prev=g;
-const move=(11-$('sens').value)*.012;
-$('info').textContent='Motion: '+(m*100).toFixed(1)+'% (limit '+(move*100).toFixed(1)+'%) · Pages: '+pages.length;
-if(m>move){armed=true;stillAt=0;$('bar').value=0;say('🟠 Halchal disat aahe… thamba');return}
-if(!armed){$('bar').value=0;say('🔵 '+pages.length+' page zale. Pudhcha page palta');return}
+const move=.06;
+if(m>move){armed=true;stillAt=0;say('🟠 Halchal disat aahe… thamba');return}
+if(!armed){say('🔵 '+pages.length+' page zale. Pudhcha page palta');return}
 stillAt=stillAt||Date.now();
-const need=$('wait').value*1000,done=Date.now()-stillAt;
-$('bar').value=Math.min(done/need,1);
+const need=600,done=Date.now()-stillAt;
 if(done<need){say('🟡 Sthir theva… '+((need-done)/1000).toFixed(1)+' sec');return}
 if(last&&diff(g,last)<.004){armed=false;say('Toch page aahe. Pudhcha page palta');return}
 capture(g)}
-function stop(){clearInterval(timer);stream&&stream.getTracks().forEach(t=>t.stop());stream=null;$('go').textContent='Scan suru kara';$('snap').disabled=true}
+function stop(){clearInterval(timer);stream&&stream.getTracks().forEach(t=>t.stop());stream=null;$('stop').disabled=true;$('go').disabled=false;$('go').textContent=pages.length?'Resume':'Scan suru kara'}
+$('stop').onclick=()=>{stop();say('Thambavla. Pudhe scan sathi Resume daba')};
 $('go').onclick=async()=>{
-if(stream){stop();say('Scan thambavla.');return}
+$('done').hidden=true;$('view').hidden=false;$('go').disabled=true;
 try{ac=ac||new (window.AudioContext||window.webkitAudioContext)()}catch(e){}
-say('Camera permission magat aahe… pop-up aala tar Allow daba');
-try{try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080}}})}catch(x){if(x.name==='NotAllowedError')throw x;stream=await navigator.mediaDevices.getUserMedia({video:true})}
+try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080}}});
 v.srcObject=stream;await v.play();prev=null;armed=true;stillAt=0;
-$('go').textContent='Thamba';$('snap').disabled=false;say('Pahila page thevun haat bajula ghya');
-timer=setInterval(tick,100);
+$('stop').disabled=false;say('Page thevun haat bajula ghya');timer=setInterval(tick,100);
 navigator.wakeLock&&navigator.wakeLock.request('screen').catch(()=>{})}
-catch(e){stop();const why={NotAllowedError:'Permission block aahe, kinva ya app/browser madhe camera chalat nahi. Address bar javal lock icon > Permissions > Camera > Allow kara, mag page refresh kara.',NotReadableError:'Camera dusrya app madhe suru aahe. Te app band kara.',NotFoundError:'Camera sapadla nahi.'}[e.name]||'Page refresh karun punha daba.';say('🔴 Camera error: '+e.name+'. '+why)}};
-$('snap').onclick=()=>{if(!v.videoWidth)return;capture();edit(pages.length-1)};
-$('wait').oninput=e=>$('wv').textContent=e.target.value;
+catch(e){stop();say('🔴 Camera error: '+e.name+'. Permission tapasa ani page refresh kara.')}};
 function render(){
-$('pages').replaceChildren(...pages.map((p,i)=>{const f=document.createElement('figure'),im=new Image(),b=document.createElement('button');im.src=p.src;im.alt='Page '+(i+1);b.textContent=(i+1)+' edit';b.onclick=()=>edit(i);im.onclick=b.onclick;f.append(im,b);return f}));
-$('count').textContent=pages.length+' pages';$('pdf').disabled=!pages.length}
-$('pdf').onclick=async()=>{
-try{let d;for(const p of pages){const o=p.w>p.h?'l':'p',f=[p.w,p.h];if(d)d.addPage(f,o);else d=new jspdf.jsPDF({unit:'px',format:f,orientation:o});d.addImage(p.src,'JPEG',0,0,p.w,p.h)}
-const blob=d.output('blob');
-if(dl)await dl.save({filename:'scan.pdf',data:blob});else d.save('scan.pdf');
-say('PDF tayar')}catch(e){say('PDF save zali nahi. Punha prayatna kara.')}};
+$('pages').replaceChildren(...pages.map((p,i)=>{const f=document.createElement('figure'),im=new Image(),n=document.createElement('figcaption');im.src=p.src;im.alt='Page '+(i+1);n.textContent=i+1;im.onclick=()=>edit(i);f.append(im,n);return f}));
+$('count').textContent=pages.length+' pages';$('fin').disabled=!pages.length;file=null}
+let file=null;
+function makePdf(){if(file)return file;let d;for(const p of pages){const o=p.w>p.h?'l':'p',f=[p.w,p.h];if(d)d.addPage(f,o);else d=new jspdf.jsPDF({unit:'px',format:f,orientation:o,hotfixes:['px_scaling']});d.addImage(p.src,'JPEG',0,0,p.w,p.h)}
+return file=new File([d.output('blob')],'scan.pdf',{type:'application/pdf'})}
+async function save(){const f=makePdf();
+if(dl)await dl.save({filename:f.name,data:f});else{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;document.body.append(a);a.click();a.remove()}
+say('PDF save zali. Downloads folder bagha')}
+const fail=e=>say('🔴 Error: '+(e.code||e.name)+' '+(e.message||''));
+$('fin').onclick=()=>{stop();$('view').hidden=true;$('done').hidden=false;say(pages.length+' pages tayar')};
+$('pdf').onclick=()=>save().catch(fail);
+$('share').onclick=async()=>{try{const f=makePdf();
+if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f]});
+else{await save();say('Ithe direct share chalat nahi. Downloads madhli scan.pdf WhatsApp / Gmail la joda')}}catch(e){if(e.name!=='AbortError')fail(e)}};
 </script>
